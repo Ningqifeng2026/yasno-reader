@@ -114,6 +114,7 @@
       <ul id="wordList"></ul>
       <div class="row" style="margin-top:10px">
         <button class="btn primary" id="exportBtn">导出 Anki (.tsv)</button>
+        <button class="btn" id="drillBtn" title="用生词本生成本地可练的词库专项练习（重音 / 变格 / 比较级 / 短尾……）">生词本专项练习 (.html)</button>
         <button class="btn ghost" id="clearBtn">清空</button>
       </div>
     </section>
@@ -166,9 +167,55 @@
       return Array.isArray(arr) ? arr : [];
     }catch(e){ return []; }
   }
+  // 生词本条目的精简版（导出 Anki / 存服务端 / 出专项练习，都用这个结构）
+  function toCard(w){
+    var ex = (w.examples && w.examples[0]) || null;
+    return {
+      word: w.word, accented: w.accented, lemma: w.lemma, lemma_accented: w.lemma_accented,
+      pos_zh: w.pos_zh, zh: w.zh, zh_alt: w.zh_alt,
+      example: ex ? ex.ru : (w.context || ""),
+      example_zh: ex ? ex.zh : ""
+    };
+  }
+  function cardsPayload(){ return state.words.map(toCard); }
   function saveWords(){
     try{ localStorage.setItem(STORE_KEY, JSON.stringify(state.words)); }catch(e){}
     renderWordList();
+    syncWordbook();
+  }
+  // 0.3.0：生词本同时存一份到服务端（~/.yasno_reader/wordbook.json），换浏览器 / 命令行也还在
+  function syncWordbook(){
+    try{
+      fetch("/api/wordbook", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cards: cardsPayload() })
+      }).catch(function(){});
+    }catch(e){}
+  }
+  function loadServerWordbook(){
+    fetch("/api/wordbook").then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      if(!j || !Array.isArray(j.cards)){ return; }
+      var have = {};
+      state.words.forEach(function(w){ have[(w.key || w.word || w.lemma || "").toLowerCase()] = 1; });
+      var merged = state.words.slice();
+      var changed = false;
+      j.cards.forEach(function(c){
+        var w = (c.word || c.lemma || "").toLowerCase();
+        if(!w || have[w]){ return; }
+        have[w] = 1; changed = true;
+        merged.push({
+          key: w, word: c.word || c.lemma || "", accented: c.accented || c.word || c.lemma || "",
+          lemma: c.lemma || "", lemma_accented: c.lemma_accented || c.lemma || "",
+          pos_zh: c.pos_zh || "", zh: c.zh || "", zh_alt: c.zh_alt || "",
+          examples: [], context: c.example || ""
+        });
+      });
+      if(changed){
+        state.words = merged;
+        try{ localStorage.setItem(STORE_KEY, JSON.stringify(state.words)); }catch(e){}
+        renderWordList();
+      }
+    }).catch(function(){});
   }
   function isSaved(key){
     return state.words.some(function(w){ return (w.key || "").toLowerCase() === key; });
@@ -511,15 +558,7 @@
 
   function exportAnki(){
     if(!state.words.length){ alert("生词本是空的"); return; }
-    var cards = state.words.map(function(w){
-      var ex = (w.examples && w.examples[0]) || null;
-      return {
-        word: w.word, accented: w.accented, lemma: w.lemma, lemma_accented: w.lemma_accented,
-        pos_zh: w.pos_zh, zh: w.zh, zh_alt: w.zh_alt,
-        example: ex ? ex.ru : (w.context || ""),
-        example_zh: ex ? ex.zh : ""
-      };
-    });
+    var cards = cardsPayload();
     fetch("/api/export/anki", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cards: cards })
@@ -538,6 +577,31 @@
     }).catch(function(err){ alert("导出失败：" + err.message); });
   }
 
+  // 0.3.0：用生词本出 yasno-drill 词库专项练习（重音 / 体对应 / 挖空 / 变格 / 比较级 / 短尾）
+  function exportDrill(){
+    if(!state.words.length){ alert("生词本是空的"); return; }
+    var btn = $("drillBtn");
+    btn.disabled = true;
+    var payload = { cards: cardsPayload(), format: "html" };
+    if(state.words.length <= 40){ payload.count = Math.max(10, state.words.length * 2); }
+    fetch("/api/export/drill", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function(r){
+      if(!r.ok){ return r.json().then(function(j){ throw new Error(j.detail || ("HTTP " + r.status)); }); }
+      return r.blob();
+    }).then(function(blob){
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "yasno_reader_drill.html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 3000);
+    }).catch(function(err){ alert("生成练习失败：" + err.message); }).then(function(){ btn.disabled = false; });
+  }
+
   // ------------------------------------------------------------ 事件绑定
   $("file").addEventListener("change", function(ev){
     var f = ev.target.files && ev.target.files[0];
@@ -551,6 +615,7 @@
   });
   $("reader").addEventListener("click", onReaderClick);
   $("exportBtn").addEventListener("click", exportAnki);
+  $("drillBtn").addEventListener("click", exportDrill);
   $("clearBtn").addEventListener("click", function(){
     if(!state.words.length){ return; }
     if(confirm("清空生词本（" + state.words.length + " 个词）？此操作不可撤销。")){
@@ -568,6 +633,7 @@
 
   loadHealth();
   renderWordList();
+  loadServerWordbook();
 })();
 </script>
 </body>

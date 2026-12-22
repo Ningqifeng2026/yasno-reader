@@ -2,6 +2,32 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] — 2026-12-22
+
+生词本持久化 + 生词本专项练习（联动 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) v0.4.0 `--words`）。
+
+### Added
+
+- `wordbook.py`：服务端生词本 JSON（默认 `~/.yasno_reader/wordbook.json`，可用 `YASNO_READER_WORDBOOK` / `YASNO_READER_HOME` 改路径；
+  临时文件 + `os.replace` 原子写入，最多 5000 张卡）。去重键优先 `lemma` → `word` → `accented`，只去掉组合重音 U+0301/U+0300/U+0341 并 `ё→е`、忽略大小写（**保留 `й`**）。
+- `Wordbook` 类：`load/save/list/count/add/add_many/remove/clear/words/export_words/export_anki/drill`。
+- 生词本专项练习：`build_drill(cards, count, kinds, seed, fmt, title)` 调 `yasno_drill.build_lexicon_questions(words=…)`，
+  默认题型 `stress, aspect, cloze, decl, comp, short`，默认题数 `min(40, max(10, 2×生词数))`；缺 `yasno-drill` 抛 `DrillUnavailable`。
+- CLI 新增 `yasno-reader wordbook` 子命令：`list`（`--json`）、`add`（自动解析重音/释义/语法）、`remove`、`clear`、`words -o`、
+  `export --format anki|words|json`、`drill -o --count --kinds --seed --format html|tsv|json --title`（`--file` 指定生词本文件）。
+- Web API：`GET /api/wordbook`、`POST /api/wordbook`、`POST /api/export/drill`；
+  `/api/health` 新增 `wordbook`（条数）与 `drill_available`。
+- 网页：左侧新增「生词本专项练习 (.html)」按钮；启动时 `GET /api/wordbook` 与 `localStorage` 按小写键合并，
+  加词/删词后 `POST /api/wordbook` 回写服务端。
+- `pyproject.toml` 新增可选 extra `drill = ["yasno-drill>=0.4.0"]`（`pip install "yasno-reader[drill]"`）。
+- 测试 52 → 59：生词本去重与持久化、去重键保留 `й`、`wordbook` CLI 全流程、CLI 出练习、缺 yasno-drill 时的错误、
+  `/api/wordbook` 与 `/api/export/drill`。
+
+### Changed
+
+- 网页「导出 Anki」改用 `cardsPayload()`，与服务端生词本结构一致。
+- `__init__.py` 导出 `Wordbook`、`build_drill`、`drill_available`、`words_of`。
+
 ## [0.2.0] — 2026-12-22
 
 用 [yasno-corpus](https://github.com/Ningqifeng2026/yasno-corpus) v1.8.0 的**带重音详细词库**（`lexicon.tsv`，1862 条，A1–C2）给重音和释义兜底。

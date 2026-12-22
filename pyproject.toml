@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yasno-reader"
-version = "0.2.0"
-description = "Yasno Reader — 俄语精读阅读器：变格还原 + 重音 + 中文释义 + 生词本/Anki 导出（本地优先、离线可用）"
+version = "0.3.0"
+description = "Yasno Reader — 俄语精读阅读器：变格还原 + 重音 + 中文释义 + 生词本（本机持久化）/ Anki 导出 / 生词本专项练习（yasno-drill 联动）（本地优先、离线可用）"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -31,6 +31,7 @@ accent = ["ruaccent", "torch"]
 pdf = ["pypdf"]
 t5 = ["torch", "transformers", "sentencepiece"]
 corpus = ["yasno-corpus>=1.7.0"]
+drill = ["yasno-drill>=0.4.0"]
 dev = ["pytest>=7", "httpx>=0.24"]
 
 [project.scripts]

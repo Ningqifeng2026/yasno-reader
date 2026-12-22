@@ -619,3 +619,138 @@ def test_cli_export_anki(capsys, tmp_path):
     assert lines[:4] == list(HEADER_LINES)
     assert len(lines) == 4 + 2  # 去重
     assert "компью" in lines[4]
+
+
+# ---------------------------------------------------------------- 生词本（0.3.0）
+from yasno_reader.wordbook import (  # noqa: E402
+    DrillUnavailable,
+    Wordbook,
+    build_drill,
+    card_key,
+    dedupe_cards,
+    words_of,
+    words_text,
+)
+
+
+def _wb_cards():
+    return [
+        {"word": "краси́вый", "accented": "краси́вый", "lemma": "красивый", "zh": "美丽的", "pos_zh": "形容词"},
+        {"word": "молоко", "lemma": "молоко", "zh": "牛奶"},
+        {"word": "КРАСИВЫЙ", "lemma": "краси́вый", "zh": "重复的"},
+    ]
+
+
+def test_wordbook_dedupe_and_persist(tmp_path):
+    wb = Wordbook(str(tmp_path / "wb.json"))
+    assert wb.list() == [] and wb.count() == 0
+    assert wb.add(_wb_cards()[0]) is True
+    assert wb.add(_wb_cards()[0]) is False  # 同一个词（带不带重音都算）
+    assert wb.add(_wb_cards()[1]) is True
+    assert wb.add(_wb_cards()[2]) is False  # 已知 lemma -> 去重
+    assert wb.count() == 2
+    # 重新打开还在
+    wb2 = Wordbook(str(tmp_path / "wb.json"))
+    assert [c["lemma"] for c in wb2.list()] == ["красивый", "молоко"]
+    assert wb2.words() == ["красивый", "молоко"]
+    assert wb2.remove("КРАСИВЫЙ") == 1
+    assert wb2.words() == ["молоко"]
+    assert wb2.remove("нет такого") == 0
+    assert Wordbook(str(tmp_path / "wb.json")).add_many(_wb_cards()) == 1
+    assert wb2.clear() == 2 and wb2.count() == 0
+    # 坏文件不炸
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert Wordbook(str(bad)).list() == []
+
+
+def test_wordbook_keys_strip_stress_only():
+    assert card_key({"lemma": "краси́вый"}) == "красивый"
+    assert card_key({"word": "МОЛОКО́"}) == "молоко"
+    assert card_key({"lemma": "ещё"}) == "еще"
+    assert card_key({"lemma": "май"}) == "май"  # й 不能被当成重音符去掉
+    assert dedupe_cards(_wb_cards())[0]["lemma"] == "красивый"
+    assert words_text(_wb_cards()[:2]) == "красивый\nмолоко\n"
+
+
+def test_wordbook_cli_lifecycle(tmp_path, capsys, monkeypatch):
+    wb_path = tmp_path / "wb.json"
+    monkeypatch.setenv("YASNO_READER_WORDBOOK", str(wb_path))
+    assert cli_main(["wordbook", "add", "краси́вый", "--backend", "lexicon"]) == 0
+    assert cli_main(["wordbook", "add", "молоко", "--backend", "lexicon"]) == 0
+    assert cli_main(["wordbook", "add", "краси́вый", "--backend", "lexicon"]) == 0
+    out = capsys.readouterr().out
+    assert "生词本里已有" in out
+    assert cli_main(["wordbook", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "2 条" in out and "краси" in out and "牛奶" in out
+    assert cli_main(["wordbook", "words"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["красивый", "молоко"]
+    tsv = tmp_path / "anki.tsv"
+    assert cli_main(["wordbook", "export", "--format", "anki", "-o", str(tsv)]) == 0
+    lines = tsv.read_text(encoding="utf-8").splitlines()
+    assert lines[:4] == list(HEADER_LINES) and len(lines) == 6
+    assert cli_main(["wordbook", "remove", "молоко"]) == 0
+    assert cli_main(["wordbook", "remove", "молоко"]) == 1
+    assert cli_main(["wordbook", "clear"]) == 0
+    assert Wordbook(str(wb_path)).count() == 0
+
+
+def test_wordbook_cli_drill(tmp_path, capsys, monkeypatch):
+    pytest.importorskip("yasno_drill")
+    monkeypatch.setenv("YASNO_READER_WORDBOOK", str(tmp_path / "wb.json"))
+    cli_main(["wordbook", "add", "краси́вый", "--backend", "lexicon"])
+    cli_main(["wordbook", "add", "молоко", "--backend", "lexicon"])
+    capsys.readouterr()
+    out_html = tmp_path / "d.html"
+    assert cli_main(["wordbook", "drill", "--count", "6", "--seed", "1", "-o", str(out_html)]) == 0
+    assert "Yasno" in out_html.read_text(encoding="utf-8")
+    out_json = tmp_path / "d.json"
+    assert cli_main(["wordbook", "drill", "--kinds", "decl,comp,short", "--count", "6", "--seed", "1",
+                     "--format", "json", "-o", str(out_json)]) == 0
+    import json as _json
+
+    qs = _json.loads(out_json.read_text(encoding="utf-8"))
+    assert qs and all(q["lemma"] in ("красивый", "молоко") for q in qs)
+    assert {q["kind"] for q in qs} <= {"decl", "comp", "short"}
+
+
+def test_wordbook_build_drill_unavailable(monkeypatch):
+    import sys as _sys
+
+    monkeypatch.setitem(_sys.modules, "yasno_drill", None)
+    with pytest.raises(DrillUnavailable):
+        build_drill(_wb_cards()[:2])
+    with pytest.raises(DrillUnavailable):
+        build_drill([])
+
+
+def test_server_wordbook_endpoints(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("YASNO_READER_WORDBOOK", str(tmp_path / "wb.json"))
+    r = client.get("/api/wordbook")
+    assert r.status_code == 200 and r.json() == {"cards": [], "count": 0}
+    cards = _wb_cards()[:2]
+    r = client.post("/api/wordbook", json={"cards": cards})
+    assert r.status_code == 200 and r.json()["count"] == 2
+    assert client.get("/api/wordbook").json()["count"] == 2
+    assert client.post("/api/wordbook", json={"cards": "oops"}).status_code == 400
+    assert client.post("/api/wordbook", content=b"not json").status_code == 400
+    assert client.post("/api/wordbook", json={"cards": []}).json()["count"] == 0
+
+
+def test_server_export_drill(client, analyzer):
+    pytest.importorskip("yasno_drill")
+    card = analyzer.analyze_word("компьютер")
+    r = client.post("/api/export/drill", json={"cards": [card], "count": 4, "seed": 1, "format": "html"})
+    assert r.status_code == 200, r.text
+    assert "text/html" in r.headers["content-type"]
+    assert "yasno_reader_drill.html" in r.headers.get("content-disposition", "")
+    assert "Yasno Drill" in r.text
+    r = client.post("/api/export/drill", json={"cards": [card], "count": 2, "seed": 1, "format": "tsv"})
+    assert r.status_code == 200 and r.text.splitlines()[0].startswith("id\tprompt")
+    assert client.post("/api/export/drill", json={"cards": []}).status_code == 400
+    assert client.post("/api/export/drill", json={"cards": [card], "format": "pdf"}).status_code == 400
+    assert client.post("/api/export/drill", json={"cards": [card], "count": "abc"}).status_code == 400
+    # 词库里没有的词 -> 503
+    r = client.post("/api/export/drill", json={"cards": [{"word": "zzzzz", "lemma": "zzzzz"}]})
+    assert r.status_code == 503

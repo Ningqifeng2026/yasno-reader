@@ -20,7 +20,8 @@
 | 重音 | 内置词形重音表 + 词典迁移 + `yasno-corpus` 带重音详细词库兜底（3555 条）+ 可选 [ruaccent](https://pypi.org/project/ruaccent/)（不装也能用，见下文“重音来源”）|
 | 中文释义 | 核心词典 578 词（`data/dict_core.tsv`）+ `yasno-corpus` 专名/地名/机构规范译名 1000 条 + 带重音详细词库 3555 条（可选）|
 | 文档格式 | EPUB / TXT / Markdown / HTML / 纯文本型 PDF |
-| 导出 | Anki 制表符 TSV（`#separator:Tab` 头，可直接“文件 → 导入”）|
+| 导出 | Anki 制表符 TSV（`#separator:Tab` 头，可直接“文件 → 导入”）；原形词表；**生词本专项练习**（HTML / TSV / JSON，交给 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) 生成，可选）|
+| 生词本 | 浏览器 `localStorage` + **服务端 JSON 持久化**（`~/.yasno_reader/wordbook.json`），自动合并；CLI 可增删 / 导出 / 出练习 |
 | 界面 | 本地网页（FastAPI，单文件前端，无外部 CDN 资源），三栏：生词本 / 阅读 / 释义卡 |
 
 ---
@@ -44,6 +45,9 @@ pip install "yasno-reader[t5] @ git+https://github.com/Ningqifeng2026/yasno-read
 
 # 可选 4：专名规范译名（yasno-corpus 独立仓库）
 pip install git+https://github.com/Ningqifeng2026/yasno-corpus.git
+
+# 可选 5：生词本专项练习（yasno-drill ≥ 0.4.0 + yasno-corpus 词库）
+pip install "yasno-reader[drill] @ git+https://github.com/Ningqifeng2026/yasno-reader.git"
 ```
 
 开发/本地安装：
@@ -74,12 +78,13 @@ yasno-reader serve --port 9000 --host 0.0.0.0
 1. **左侧**上传文件（`.epub / .txt / .md / .html / .pdf`）或直接粘贴一段俄语；
 2. **中间**按句显示，俄语单词可点击；
 3. **右侧**释义卡：重音词形、原形、词性/格/数/性（中文标签）、中文释义、例句、其它解析；
-4. 点「**加入生词本**」把词收进左侧列表（存在浏览器 `localStorage`，键名 `yasno_reader_words_v1`）；
+4. 点「**加入生词本**」把词收进左侧列表（同时写浏览器 `localStorage`，键名 `yasno_reader_words_v1`，并同步到服务端 `~/.yasno_reader/wordbook.json`）；
 5. 点「**导出 Anki**」下载 `yasno_reader_anki.tsv`；Anki 里「文件 → 导入」：
    - 分隔符选 **Tab**，勾选「允许 HTML」
    - 字段映射：第 1 列 → 正面，第 2 列 → 背面
    - 牌组名：`Yasno Reader`（TSV 文件头已写好 `#deck:Yasno Reader`）
-6. 「🔊」按钮用浏览器自带的 `speechSynthesis`（ru-RU）朗读词形（自动去掉重音符号）。
+6. 点「**生词本专项练习 (.html)**」下载 `yasno_reader_drill.html`——用生词本里的词，通过 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) 生成重音 / 体对应 / 例句挖空 / 变格 / 比较级 / 短尾的离线练习页（需要 `pip install "yasno-reader[drill]"`，没装时按钮会提示）；
+7. 「🔊」按钮用浏览器自带的 `speechSynthesis`（ru-RU）朗读词形（自动去掉重音符号）。
 
 ### 2. 命令行
 
@@ -97,6 +102,15 @@ yasno-reader read book.epub --limit 20
 
 # 从单词表（每行一个词，任意大小写）生成 Anki TSV
 yasno-reader export-anki words.txt -o anki.tsv
+
+# 生词本（0.3.0）：持久化在 ~/.yasno_reader/wordbook.json（或 --file / YASNO_READER_WORDBOOK）
+yasno-reader wordbook list                  # 列出；--json 机器可读
+yasno-reader wordbook add "краси́вый"       # 加入（自动带重音 / 释义 / 语法）
+yasno-reader wordbook remove красивый       # 按原形删（忽略重音 / 大小写）
+yasno-reader wordbook clear
+yasno-reader wordbook words -o words.txt    # 导出原形词表（每行一个，可直接给 yasno-drill --words）
+yasno-reader wordbook export --format anki -o anki.tsv   # 或 --format words / json
+yasno-reader wordbook drill -o drill.html --count 30 --seed 2026   # 生词本专项练习（html / tsv / json）
 ```
 
 `analyze` 不传文本时从标准输入读。
@@ -194,22 +208,36 @@ pymorphy 只看单词，有几个高频坑用简单规则修掉了（`Analyzer._
 不变格词（`кофе`、`метро`）由 pymorphy 的 `Fixd` 标签判定为 `is_indeclinable = true`，
 语法标签里**不写格**（不变格词没有格变化，pymorphy 给的格是任选的，不能当真）。
 
-### 生词本与 Anki（`anki.py`）
+### 生词本与 Anki（`anki.py` / `wordbook.py`）
 
 - TSV 头 4 行：`#separator:Tab`、`#html:true`、`#notetype:Basic`、`#deck:Yasno Reader`；
 - 正面 = 重音词形（`accented`）；背面 = `<b>原形（重音）</b> · 词性` + 中文释义（有 `alt` 时加「也作：…」）+ 例句（俄 / 中，灰色小字）；
 - 所有内容做 HTML 转义；没有释义时背面写 `<i>未收录释义</i>`，不瞎填；
 - 只有词形（连原形都没有）时正面用词形。
 
+**生词本持久化（0.3.0，`wordbook.py`）**：
+
+- 服务端 JSON：`~/.yasno_reader/wordbook.json`（可用 `--file`、`YASNO_READER_WORDBOOK` 或 `YASNO_READER_HOME` 改路径），
+  结构 `{"version": 1, "updated": "...", "count": N, "cards": [...]}`，写入是临时文件 + `os.replace` 原子替换，最多 5000 张卡；
+- 去重键：优先 `lemma`，其次 `word`，再次 `accented`；去掉组合重音（U+0301 / U+0300 / U+0341）、`ё→е`、忽略大小写，**保留 `й`**（不会把 `май` 和 `маи` 混在一起）；
+- 网页端：启动时 `GET /api/wordbook` 与浏览器 `localStorage` 合并（按小写键），每次加词 `POST /api/wordbook` 回写服务端；
+- 生词本专项练习：`wordbook.drill()` / `POST /api/export/drill` / `wordbook drill` 都会调用
+  `yasno_drill.build_lexicon_questions(..., words=原形词表)`，默认六种题型（`stress,aspect,cloze,decl,comp,short`），
+  题数默认 `min(40, max(10, 2×生词数))`。依赖 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) ≥ 0.4.0 和 yasno-corpus 词库，
+  装 `pip install "yasno-reader[drill]"`；没装时 `drill_available()` 为 false，接口返回 503、CLI 返回 3。
+
 ### 网页 API（`server.py`，FastAPI）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/` | 单文件前端 `web/index.html` |
-| GET | `/api/health` | `{ok, version, morph, stress_backend, dict_size, stress_corpus_lexicon, ruaccent_error, t5_configured}` |
+| GET | `/api/health` | `{ok, version, morph, stress_backend, dict_size, stress_corpus_lexicon, ruaccent_error, t5_configured, wordbook, drill_available}` |
 | POST | `/api/analyze` | 请求 `{"text": "…"}`（≤ 20000 字符）；返回 `{items, count}`。`items` 保留全部 token（非俄语片段 `is_word=false`），`count` 是俄语词数 |
 | POST | `/api/import?name=文件名` | 原始字节作为 body（≤ 30 MB）；返回 `Document.to_dict()`：`{title, source_format, sentence_count, chapters:[{title, sentences:[…]}]}` |
 | POST | `/api/export/anki` | 请求 `{"cards": [释义卡…]}`；返回 `text/tab-separated-values` 附件 `yasno_reader_anki.tsv` |
+| GET | `/api/wordbook` | 返回服务端生词本 `{"cards": […], "count": N}` |
+| POST | `/api/wordbook` | 请求 `{"cards": […]}`（整表覆盖，自动去重、截断到 5000）；返回 `{"ok": true, "count": N}` |
+| POST | `/api/export/drill` | 请求 `{"cards": […], "format": "html\|tsv\|json", "count": 1–200, "kinds": […], "seed": 1, "title": "…"}`；返回附件 `yasno_reader_drill.html/.tsv/.json`；缺 yasno-drill 或生词为空 → 503，参数不合法 → 400 |
 | POST | `/api/translate` | 请求 `{"text": "…"}`；整句翻译（见下）|
 
 错误：JSON 不合法 → 400；文本/文件过大 → 413；文件格式不支持或解析失败 → 415；缺 pymorphy → 503。
@@ -259,18 +287,19 @@ set YASNO_T5_MODEL=D:\models\t5-ru-zh      # PowerShell: $env:YASNO_T5_MODEL="D:
 yasno-reader/
 ├── yasno_reader/
 │   ├── __init__.py        # 公开 API：Analyzer, Morph, Dictionary, StressEngine, load_document…
-│   ├── __main__.py        # CLI：info / analyze / read / export-anki / serve
+│   ├── __main__.py        # CLI：info / analyze / read / export-anki / wordbook / serve
 │   ├── morph.py           # pymorphy3 封装：词形解析、中文语法标签
 │   ├── stress.py          # 重音引擎：forms → lexicon/transfer → corpus-lexicon/transfer → ruaccent → ё → 单元音 → unknown
 │   ├── dictionary.py      # 核心词典 + 词表读取 + corpus 译名 / 词库查询
 │   ├── analyzer.py        # 释义卡组装 + 轻量上下文消歧
 │   ├── reader.py          # 文档解析：TXT/MD/HTML/EPUB/PDF + 分句
 │   ├── anki.py            # Anki TSV 导出
+│   ├── wordbook.py        # 生词本持久化 + 词表/Anki 导出 + yasno-drill 专项练习（0.3.0）
 │   ├── translate.py       # 可选 T5 整句翻译（默认关闭）
 │   ├── server.py          # FastAPI 应用与接口
 │   ├── web/index.html     # 单文件前端（无外部依赖）
 │   └── data/              # dict_core.tsv / stress_forms.tsv / stress_lemmas.tsv
-├── tests/test_reader.py   # 52 项测试
+├── tests/test_reader.py   # 59 项测试
 ├── pyproject.toml
 ├── README.md / CHANGELOG.md / LICENSE
 └── .github/workflows/ci.yml
@@ -281,13 +310,14 @@ yasno-reader/
 ## 测试
 
 ```bash
-python -m pytest tests -q      # 52 个测试，几秒
+python -m pytest tests -q      # 59 个测试，几秒
 ```
 
 测试全部用 `backend="lexicon"`（不加载 ruaccent 模型），覆盖：重音转换与来源优先级、
 移动重音词形、yasno-corpus 词库重音兜底（`corpus-lexicon` / `corpus-transfer`）与词库释义兜底、
 形态解析（工具格复数、不变格词、专名）、上下文消歧（все/всё/это/пришли）、
-词典与译名查询、分句、Markdown / HTML / 合成 EPUB 解析、Anki TSV、FastAPI 全部接口、CLI。
+词典与译名查询、分句、Markdown / HTML / 合成 EPUB 解析、Anki TSV、FastAPI 全部接口、CLI、
+生词本去重与持久化（保留 `й`、只去重音）、`wordbook` CLI 全流程、生词本专项练习（缺 yasno-drill 时 503/退出码 3）与 `/api/wordbook`、`/api/export/drill`。
 未安装 `yasno-corpus` 时，语料译名 / 词库相关用例自动跳过。
 
 ---
@@ -300,7 +330,8 @@ python -m pytest tests -q      # 52 个测试，几秒
 - **PDF**：只能抽文本型 PDF（需要 `pypdf`）；扫描件、公式、表格顺序可能不好。
 - **EPUB**：只读文字，不显示图片/样式/脚注弹窗。
 - **整句翻译**：需自备 T5 模型目录，默认关闭；不保证质量。
-- **网页生词本** 存在浏览器 `localStorage`，换浏览器/清缓存会丢 —— 请及时「导出 Anki」。
+- **网页生词本** 浏览器 `localStorage` 与服务端 `~/.yasno_reader/wordbook.json` 双写并在加载时合并；换浏览器 / 清浏览器缓存后仍可从服务端恢复，但换机器请用 `wordbook export` 或「导出 Anki」备份。
+- **生词本专项练习** 需要另装 `yasno-drill`（≥ 0.4.0）与 yasno-corpus 词库（`pip install "yasno-reader[drill]"`）；生词不在词库里时对应词出不了题。
 - 朗读依赖系统/浏览器的 ru-RU 语音，Linux 上可能没有。
 
 ---

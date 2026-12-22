@@ -8,6 +8,7 @@
     analyzer.py    把上面三者拼成一个「点词出释义卡」的分析器
     reader.py      TXT / Markdown / HTML / EPUB / PDF 读取与分句
     anki.py        生词导出为 Anki 可直接导入的 TSV
+    wordbook.py    生词本持久化（~/.yasno_reader/wordbook.json）+ 导出词表 / Anki / 生词本专项练习（调 yasno-drill）
     translate.py   可选：调用本地 transformers T5 做整句翻译
     server.py      FastAPI：静态阅读页 + /api/* 接口
     __main__.py    命令行入口（python -m yasno_reader ...）
@@ -18,17 +19,22 @@ from .dictionary import Dictionary, get_dictionary
 from .morph import Morph
 from .reader import Document, load_document, load_document_bytes, split_sentences
 from .stress import StressEngine
+from .wordbook import Wordbook, build_drill, drill_available, words_of
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = [
     "Analyzer",
     "Dictionary",
     "Document",
     "Morph",
     "StressEngine",
+    "Wordbook",
     "analyze_text",
+    "build_drill",
+    "drill_available",
     "get_dictionary",
     "load_document",
     "load_document_bytes",
     "split_sentences",
+    "words_of",
 ]

@@ -10,6 +10,12 @@
     POST /api/import?name=x.epub   请求体是文件原始字节 -> Document JSON（TXT/MD/HTML/EPUB/PDF）
     POST /api/export/anki      {"cards": [...]} -> Anki TSV 附件
     POST /api/translate        {"text": "..."} -> 可选本地 T5 整句翻译
+
+0.3.0 生词本：
+    GET  /api/wordbook                       读本机持久化的生词本 {"cards": [...], "count": n}
+    POST /api/wordbook                        {"cards": [...]} 整表保存（去重；空数组 = 清空）
+    POST /api/export/drill                     {"cards": [...], "count": 20, "kinds": [...], "seed": 7, "format": "html"}
+                                              -> 用生词本出的 yasno-drill 专项练习附件（html / tsv / json）
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from fastapi.responses import HTMLResponse, Response
 from . import __version__, anki, translate
 from .analyzer import Analyzer
 from .reader import DocumentError, load_document_bytes
+from .wordbook import MAX_CARDS, DrillUnavailable, Wordbook, build_drill, drill_available
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024
@@ -59,6 +66,8 @@ def create_app(analyzer: Optional[Analyzer] = None) -> FastAPI:
             "stress_corpus_lexicon": a.stress.corpus_lexicon_size(),
             "ruaccent_error": a.stress.last_error,
             "t5_configured": bool(translate.model_name()),
+            "wordbook": Wordbook().count(),
+            "drill_available": drill_available(),
         }
 
     @app.post("/api/analyze")
@@ -122,6 +131,82 @@ def create_app(analyzer: Optional[Analyzer] = None) -> FastAPI:
         if len(text) > MAX_TEXT_CHARS:
             raise HTTPException(status_code=413, detail="文本过长")
         return translate.translate_sentence(text)
+
+    # ------------------------------------------------------------ 生词本（0.3.0）
+    @app.get("/api/wordbook")
+    def get_wordbook() -> dict:
+        cards = Wordbook().list()
+        return {"cards": cards, "count": len(cards)}
+
+    @app.post("/api/wordbook")
+    async def save_wordbook(request: Request) -> dict:
+        try:
+            payload = await request.json()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON") from exc
+        cards = payload.get("cards") if isinstance(payload, dict) else None
+        if not isinstance(cards, list):
+            raise HTTPException(status_code=400, detail="cards 必须是数组")
+        clean = [c for c in cards if isinstance(c, dict)][:MAX_CARDS]
+        n = Wordbook().save(clean)
+        return {"ok": True, "count": n}
+
+    @app.post("/api/export/drill")
+    async def export_drill(request: Request) -> Response:
+        try:
+            payload = await request.json()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+        cards = payload.get("cards")
+        if not isinstance(cards, list):
+            raise HTTPException(status_code=400, detail="cards 必须是数组")
+        clean = [c for c in cards if isinstance(c, dict)][:MAX_CARDS]
+        if not clean:
+            raise HTTPException(status_code=400, detail="生词本是空的")
+        fmt = str(payload.get("format") or "html").strip().lower()
+        if fmt not in ("html", "tsv", "json"):
+            raise HTTPException(status_code=400, detail="format 只能是 html / tsv / json")
+        count = payload.get("count")
+        if count is not None:
+            try:
+                count = int(count)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="count 必须是整数") from None
+            count = max(1, min(count, 200))
+        kinds = payload.get("kinds")
+        if isinstance(kinds, str):
+            kinds = [k.strip() for k in kinds.split(",") if k.strip()]
+        if kinds is not None and not isinstance(kinds, list):
+            raise HTTPException(status_code=400, detail="kinds 必须是数组或逗号分隔字符串")
+        seed = payload.get("seed")
+        if seed is not None:
+            try:
+                seed = int(seed)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="seed 必须是整数") from None
+        if not drill_available():
+            raise HTTPException(
+                status_code=503,
+                detail="生词本专项练习不可用：需要安装 yasno-drill 与 yasno-corpus（pip install ...）",
+            )
+        try:
+            text = build_drill(clean, count=count, kinds=kinds, seed=seed, fmt=fmt)
+        except DrillUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        media = {
+            "html": ("text/html; charset=utf-8", "yasno_reader_drill.html"),
+            "tsv": ("text/tab-separated-values; charset=utf-8", "yasno_reader_drill.tsv"),
+            "json": ("application/json; charset=utf-8", "yasno_reader_drill.json"),
+        }[fmt]
+        return Response(
+            content=text,
+            media_type=media[0],
+            headers={"Content-Disposition": 'attachment; filename="%s"' % media[1]},
+        )
 
     return app
 

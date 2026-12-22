@@ -5,6 +5,7 @@
     analyze "текст" [--json]               逐词分析（重音、原形、语法、中文释义）
     read book.epub [--offset N --limit M]  按句阅读（只看文本）
     export-anki words.txt -o deck.tsv      把词表导成 Anki TSV
+    wordbook list|add|remove|clear|words|export|drill  生词本（持久化 / 导出 / 出专项练习）（0.3.0）
     serve [--host --port]                  启动本地阅读页
 """
 
@@ -144,6 +145,107 @@ def cmd_export_anki(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_wordbook(args: argparse.Namespace) -> int:
+    from .wordbook import DrillUnavailable, Wordbook
+
+    wb = Wordbook(getattr(args, "file", None))
+    action = args.action
+    if action == "list":
+        cards = wb.list()
+        if args.json:
+            print(json.dumps(cards, ensure_ascii=False, indent=2))
+            return 0
+        if not cards:
+            print("生词本是空的（%s）" % wb.path)
+            return 0
+        print("# 生词本 %d 条 — %s" % (len(cards), wb.path))
+        for i, c in enumerate(cards, 1):
+            surface = str(c.get("accented") or c.get("word") or c.get("lemma") or "")
+            lemma = str(c.get("lemma") or "")
+            tag = str(c.get("tag_zh") or c.get("pos_zh") or "")
+            zh = str(c.get("zh") or c.get("zh_alt") or "")
+            print("%3d. %-20s %-16s %-18s %s" % (i, surface, lemma, tag, zh))
+        return 0
+    if action == "add":
+        raw = (args.word or "").strip()
+        if not raw:
+            print("用法：python -m yasno_reader wordbook add \"краси́вый\"", file=sys.stderr)
+            return 2
+        card = None
+        try:
+            from .analyzer import Analyzer
+
+            item = Analyzer(backend=args.backend).analyze_word(raw)
+            item["word"] = item.get("surface") or raw
+            card = item
+        except Exception:  # noqa: BLE001 — 没有词典/形态数据时退化成只存原词
+            card = None
+        if card is None:
+            card = {"word": raw, "lemma": raw}
+        added = wb.add(card)
+        print(("已加入生词本：" if added else "生词本里已有：") + str(card.get("word") or raw))
+        return 0
+    if action == "remove":
+        n = wb.remove(args.word)
+        print(("已删除 %d 条：%s" % (n, args.word)) if n else ("生词本里没有：%s" % args.word))
+        return 0 if n else 1
+    if action == "clear":
+        print("已清空 %d 条" % wb.clear())
+        return 0
+    if action == "words":
+        text = wb.export_words()
+        if args.out:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            print("已写入 %d 个原形 -> %s" % (len(wb.words()), args.out))
+        else:
+            sys.stdout.write(text)
+        return 0
+    if action == "export":
+        fmt = args.format
+        if fmt == "words":
+            text = wb.export_words()
+        elif fmt == "anki":
+            text = wb.export_anki()
+        else:  # json
+            text = json.dumps(wb.list(), ensure_ascii=False, indent=2) + "\n"
+        if args.out:
+            encoding = "utf-8-sig" if (fmt == "anki" and args.bom) else "utf-8"
+            with open(args.out, "w", encoding=encoding, newline="") as fh:
+                fh.write(text)
+            print("已导出 %d 张卡片（%s）-> %s" % (len(wb.list()), fmt, args.out))
+        else:
+            sys.stdout.write(text)
+        return 0
+    if action == "drill":
+        if not wb.words():
+            print("生词本是空的，先加几个词再出练习", file=sys.stderr)
+            return 3
+        try:
+            kinds = None
+            if args.kinds:
+                try:
+                    from yasno_drill.lexicon import parse_kinds
+
+                    kinds = parse_kinds(args.kinds)
+                except Exception:  # noqa: BLE001
+                    kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
+            text = wb.drill(count=args.count, kinds=kinds, seed=args.seed, fmt=args.format, title=args.title)
+        except DrillUnavailable as exc:
+            print(str(exc), file=sys.stderr)
+            return 3
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        out = args.out or ("wordbook_drill." + ("tsv" if args.format == "tsv" else args.format))
+        with open(out, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        print("已生成生词本专项练习 -> %s" % out)
+        return 0
+    print("未知的 wordbook 子命令：%s" % action, file=sys.stderr)
+    return 2
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -190,6 +292,45 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("wordbook", help="生词本：持久化 / 导出 Anki / 导出词表 / 用生词本出 yasno-drill 专项练习（0.3.0）")
+    p.add_argument("--file", default=None, help="生词本 JSON 路径（默认 ~/.yasno_reader/wordbook.json，可用 env YASNO_READER_WORDBOOK 覆盖）")
+    wb = p.add_subparsers(dest="action", required=True)
+
+    w = wb.add_parser("list", help="列出当前生词本（--json）")
+    w.add_argument("--json", action="store_true")
+    w.set_defaults(func=cmd_wordbook)
+
+    w = wb.add_parser("add", help="加一个词（有词典数据时自动带上重音 / 释义 / 语法）")
+    w.add_argument("word")
+    w.add_argument("--backend", default="auto", choices=["auto", "ruaccent", "lexicon", "none"])
+    w.set_defaults(func=cmd_wordbook)
+
+    w = wb.add_parser("remove", help="按原形删词（忽略重音 / 大小写）")
+    w.add_argument("word")
+    w.set_defaults(func=cmd_wordbook)
+
+    w = wb.add_parser("clear", help="清空生词本")
+    w.set_defaults(func=cmd_wordbook)
+
+    w = wb.add_parser("words", help="输出原形词表（每行一个；也就是 yasno-drill --words 能读的格式）")
+    w.add_argument("-o", "--out", default=None)
+    w.set_defaults(func=cmd_wordbook)
+
+    w = wb.add_parser("export", help="导出 Anki TSV（--format anki）/ 原形词表（words）/ JSON")
+    w.add_argument("--format", default="anki", choices=["anki", "words", "json"])
+    w.add_argument("-o", "--out", default=None)
+    w.add_argument("--bom", action="store_true", help="Anki TSV 也带 BOM（默认不带）")
+    w.set_defaults(func=cmd_wordbook)
+
+    w = wb.add_parser("drill", help="用生词本出 yasno-drill 词库专项练习（需要装 yasno-drill + yasno-corpus）")
+    w.add_argument("-o", "--out", default=None, help="输出文件（默认 wordbook_drill.html / .tsv / .json）")
+    w.add_argument("--count", type=int, default=None, help="题数（默认 min(40, max(10, 2×生词数))）")
+    w.add_argument("--kinds", default=None, help="题型：stress,aspect,cloze,decl,comp,short（默认六种都出）")
+    w.add_argument("--seed", type=int, default=None)
+    w.add_argument("--format", default="html", choices=["html", "tsv", "json"])
+    w.add_argument("--title", default=None)
+    w.set_defaults(func=cmd_wordbook)
     return ap
 
 
