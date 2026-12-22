@@ -18,7 +18,7 @@
 | 解决问题 | 读俄语原文时，每个词都要查“这个词是哪个词变的、重音在哪、什么意思” |
 | 形态还原 | [pymorphy3](https://github.com/no-plagiarism/pymorphy3)（OpenCorpora 词典，俄语词形变化）|
 | 重音 | 内置词形重音表 + 词典迁移 + 可选 [ruaccent](https://pypi.org/project/ruaccent/)（不装也能用，见下文“重音来源”）|
-| 中文释义 | 核心词典 578 词（`data/dict_core.tsv`）+ `yasno-corpus` 专名/地名/机构规范译名 734 条（可选）|
+| 中文释义 | 核心词典 578 词（`data/dict_core.tsv`）+ `yasno-corpus` 专名/地名/机构规范译名 907 条（可选）|
 | 文档格式 | EPUB / TXT / Markdown / HTML / 纯文本型 PDF |
 | 导出 | Anki 制表符 TSV（`#separator:Tab` 头，可直接“文件 → 导入”）|
 | 界面 | 本地网页（FastAPI，单文件前端，无外部 CDN 资源），三栏：生词本 / 阅读 / 释义卡 |
@@ -233,9 +233,9 @@ set YASNO_T5_MODEL=D:\models\t5-ru-zh      # PowerShell: $env:YASNO_T5_MODEL="D:
 **扩充词典**：往 `dict_core.tsv` 加一行即可，然后 `python -m pytest tests -q` 确认没写错列。
 组合重音用 `\u0301`（在 Python 里 `"а\u0301"`，或直接输入 `а́`）。
 
-共享语料来自独立项目 [**yasno-corpus**](https://github.com/Ningqifeng2026/yasno-corpus)（v1.4.0 规模，数据 CC-BY-4.0）：
-`names.tsv`（专名/地名/机构，734 条）、`terms.tsv`（术语，362 条）、`loanwords.tsv`（不变格/外来词，170 条）、
-`sentences.tsv`（俄汉平行句，380 条，A1–C2）、`eval_benchmark_v1.tsv`（评测集，144 条）。
+共享语料来自独立项目 [**yasno-corpus**](https://github.com/Ningqifeng2026/yasno-corpus)（v1.5.0 规模，数据 CC-BY-4.0）：
+`names.tsv`（专名/地名/机构，907 条）、`terms.tsv`（术语，444 条）、`loanwords.tsv`（不变格/外来词，215 条）、
+`sentences.tsv`（俄汉平行句，500 条，A1–C2）、`eval_benchmark_v1.tsv`（评测集，160 条）。
 本包目前只查其中的 **`names.tsv`**（专名规范译名）；通过 `dictionary._corpus_module()` 按需导入
 （查找顺序：已安装的 `yasno_corpus` 包 → 同级目录 `..\yasno-corpus`），没有语料库时也能独立运行，只是查不到译名。
 安装：`pip install git+https://github.com/Ningqifeng2026/yasno-corpus.git`。
