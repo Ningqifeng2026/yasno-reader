@@ -17,8 +17,8 @@
 |---|---|
 | 解决问题 | 读俄语原文时，每个词都要查“这个词是哪个词变的、重音在哪、什么意思” |
 | 形态还原 | [pymorphy3](https://github.com/no-plagiarism/pymorphy3)（OpenCorpora 词典，俄语词形变化）|
-| 重音 | 内置词形重音表 + 词典迁移 + `yasno-corpus` 带重音详细词库兜底（1862 条）+ 可选 [ruaccent](https://pypi.org/project/ruaccent/)（不装也能用，见下文“重音来源”）|
-| 中文释义 | 核心词典 578 词（`data/dict_core.tsv`）+ `yasno-corpus` 专名/地名/机构规范译名 1000 条 + 带重音详细词库 1862 条（可选）|
+| 重音 | 内置词形重音表 + 词典迁移 + `yasno-corpus` 带重音详细词库兜底（2630 条）+ 可选 [ruaccent](https://pypi.org/project/ruaccent/)（不装也能用，见下文“重音来源”）|
+| 中文释义 | 核心词典 578 词（`data/dict_core.tsv`）+ `yasno-corpus` 专名/地名/机构规范译名 1000 条 + 带重音详细词库 2630 条（可选）|
 | 文档格式 | EPUB / TXT / Markdown / HTML / 纯文本型 PDF |
 | 导出 | Anki 制表符 TSV（`#separator:Tab` 头，可直接“文件 → 导入”）|
 | 界面 | 本地网页（FastAPI，单文件前端，无外部 CDN 资源），三栏：生词本 / 阅读 / 释义卡 |
@@ -135,7 +135,7 @@ doc.title, doc.chapters, doc.sentences()
 | `forms` | 命中 `data/stress_forms.tsv` 词形表（不规则变格、移动重音、常用词形）| 人工整理，高 |
 | `lexicon` | 词形恰好等于词典原形（`data/dict_core.tsv` 的 `accented` 列）| 人工整理，高 |
 | `transfer` | 由词典原形的重音**迁移**到词形：重音落在公共词干范围内且那里是元音（`москва́ → москве́`）| 启发式，多数对；移动重音词已放进词形表 |
-| `corpus-lexicon` | 命中 `yasno-corpus` 的带重音详细词库 `lexicon.tsv`（1862 条，人工校对；`source=yasno-original/verified`）| 人工整理，高 |
+| `corpus-lexicon` | 命中 `yasno-corpus` 的带重音详细词库 `lexicon.tsv`（2630 条，人工校对；`source=yasno-original/verified`）| 人工整理，高 |
 | `corpus-transfer` | 由词库原形的重音**迁移**到词形（`апельси́н → апельси́ны`）| 启发式；重音移出公共词干时不迁移（`огуре́ц → огурцы` 仍是 `unknown`）|
 | `ruaccent` | 本地 ruaccent 神经网络标注（需安装 `ruaccent` + `torch`）| 常用词很准，生僻词/专名可能错 |
 | `yo` | 词里写了 `ё` —— `ё` 永远重读，不再加符号 | 确定 |
@@ -245,7 +245,7 @@ set YASNO_T5_MODEL=D:\models\t5-ru-zh      # PowerShell: $env:YASNO_T5_MODEL="D:
 共享语料来自独立项目 [**yasno-corpus**](https://github.com/Ningqifeng2026/yasno-corpus)（v1.8.0 规模，数据 CC-BY-4.0）：
 `names.tsv`（专名/地名/机构，1000 条）、`terms.tsv`（术语，500 条）、`loanwords.tsv`（不变格/外来词，250 条）、
 `sentences.tsv`（俄汉平行句，601 条，A1–C2）、`eval_benchmark_v1.tsv`（评测集，180 条）、
-`lexicon.tsv`（带重音的详细词库，1862 条，含词性/体对应/难度/例句）。
+`lexicon.tsv`（带重音的详细词库，2630 条，含词性/体对应/难度/例句）。
 本包查其中的 **`names.tsv`**（专名规范译名）与 **`lexicon.tsv`**（带重音详细词库：重音兜底 + 释义/例句/备注兜底）；
 通过 `dictionary._corpus_module()` 按需导入（查找顺序：已安装的 `yasno_corpus` 包 → 同级目录 `..\yasno-corpus`），
 没有语料库时也能独立运行，只是查不到译名、也没有词库兜底。
@@ -294,7 +294,7 @@ python -m pytest tests -q      # 52 个测试，几秒
 
 ## 已知限制
 
-- **词典只有 578 词**：核心词典 + `yasno-corpus` 带重音详细词库（1862 条，可选）兜底，仍不是全量俄汉词典。都未收录的词仍能还原原形、给语法标签和重音，但没有中文释义（界面显示「未收录」）。欢迎按上文格式补词。
+- **词典只有 578 词**：核心词典 + `yasno-corpus` 带重音详细词库（2630 条，可选）兜底，仍不是全量俄汉词典。都未收录的词仍能还原原形、给语法标签和重音，但没有中文释义（界面显示「未收录」）。欢迎按上文格式补词。
 - **多义**：卡片主显示 pymorphy 的首选解析（`книги` 可能先给“单数属格”而不是“复数主格/宾格”），其它候选在「其它解析」里；上下文消歧只覆盖上表那几种情况，没有真正的句法分析器。
 - **重音**：`transfer` / `corpus-transfer` 与 `ruaccent` 是推测性的（卡片会标出来源）；`unknown` 表示“不知道”，不会乱标。词库只收原形，变形词靠 `corpus-transfer` 迁移，重音移出公共词干时保持 `unknown`。
 - **PDF**：只能抽文本型 PDF（需要 `pypdf`）；扫描件、公式、表格顺序可能不好。
