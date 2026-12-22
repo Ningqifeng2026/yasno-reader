@@ -32,6 +32,14 @@ from yasno_reader.server import create_app
 from yasno_reader.stress import ACUTE, accent_from_plus, accent_index, strip_accents
 
 
+def _require_corpus():
+    """语料库（可选依赖 yasno-corpus）未安装时跳过用例。"""
+    from yasno_reader import dictionary as _dict_mod
+
+    if _dict_mod._corpus_module() is None:
+        pytest.skip("yasno-corpus 语料库未安装（可选依赖：pip install git+https://github.com/Ningqifeng2026/yasno-corpus.git）")
+
+
 # ---------------------------------------------------------------- fixtures
 @pytest.fixture(scope="module")
 def analyzer():
@@ -227,9 +235,7 @@ def test_analyzer_inflected_word_restores_lemma(analyzer):
 
 
 def test_analyzer_name_lookup_from_corpus(analyzer):
-    from yasno_reader import dictionary as _dict_mod
-    if _dict_mod._corpus_module() is None:
-        pytest.skip("yasno-corpus 语料库未安装（可选依赖：pip install git+https://github.com/Ningqifeng2026/yasno-corpus.git）")
+    _require_corpus()
     card = analyzer.analyze_word("Пушкина")
     assert card["lemma"] == "Пушкин"            # 专名保留大写
     assert card["zh"] == "普希金"
@@ -239,6 +245,7 @@ def test_analyzer_name_lookup_from_corpus(analyzer):
 
 
 def test_analyzer_place_lookup(analyzer):
+    _require_corpus()
     card = analyzer.analyze_word("Москве")
     assert card["lemma"] == "Москва"
     assert card["zh"] == "莫斯科"
@@ -298,6 +305,7 @@ def test_analyze_text_function_returns_words_only():
 
 
 def test_analyzer_abbreviation_keeps_caps(analyzer):
+    _require_corpus()
     card = analyzer.analyze_word("США")
     assert card["lemma"] == "США"
     assert card["zh"], "США 在译名库里"
