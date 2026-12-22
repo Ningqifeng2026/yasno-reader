@@ -334,6 +334,8 @@
       case "forms": return "重音：内置词形表（人工校对）";
       case "lexicon": return "重音：内置词典";
       case "transfer": return "重音：由原形推得（词干迁移）";
+      case "corpus-lexicon": return "重音：yasno-corpus 词库（人工校对）";
+      case "corpus-transfer": return "重音：由原形推得（yasno-corpus 词库）";
       case "ruaccent": return "重音：ruaccent 模型（结合上下文）";
       case "yo": return "重音：ё 自带重音";
       case "single-vowel": return "重音：单音节词，唯一元音";
@@ -365,8 +367,8 @@
     if(item.stress_source === "unknown"){
       var w = el("span", "warn", "重音待确认（词典和模型都没把握，宁缺毋滥）");
       src.appendChild(w);
-    }else if(item.stress_source === "transfer"){
-      var w2 = el("span", "warn", stressLabel("transfer"));
+    }else if(item.stress_source === "transfer" || item.stress_source === "corpus-transfer"){
+      var w2 = el("span", "warn", stressLabel(item.stress_source));
       src.appendChild(w2);
     }else{
       src.textContent = stressLabel(item.stress_source);
@@ -393,7 +395,8 @@
       zh.textContent = item.zh;
       if(item.zh_alt){ zh.appendChild(el("small", null, "也作：" + item.zh_alt)); }
       card.appendChild(zh);
-      var gs = item.gloss_source === "corpus-names" ? "释义来源：专名译名库（corpus）" : "释义来源：内置核心词典";
+      var GS_LABEL = {"corpus-names": "释义来源：专名译名库（corpus）", "corpus-lexicon": "释义来源：带重音详细词库（corpus）"};
+      var gs = GS_LABEL[item.gloss_source] || "释义来源：内置核心词典";
       card.appendChild(el("div", "src", gs));
     }else{
       var none = el("div", "none", "内置词典未收录这个词的释义（不是翻译错误，只是没收录）。");

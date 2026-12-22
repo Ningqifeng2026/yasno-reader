@@ -165,3 +165,31 @@ def corpus_name_lookup(lemma: str) -> Optional[Dict[str, str]]:
     except Exception:
         return None
     return dict(row) if row else None
+
+
+def corpus_lexicon_rows() -> Optional[List[Dict[str, str]]]:
+    """用 corpus 的 lexicon.tsv（带重音详细词库）取全部词条；没装或读取失败返回 None。
+
+    每行字段：ru / stress（1 起的字符序号，指向重读元音）/ zh / pos / gender / aspect /
+    pair / level / domain / example_ru / example_zh / note / source / status。
+    """
+    mod = _corpus_module()
+    if mod is None:
+        return None
+    try:
+        rows = mod.get_corpus().lexicon()
+    except Exception:
+        return None
+    return [dict(r) for r in rows] if rows else None
+
+
+def corpus_lexicon_lookup(ru: str) -> Optional[Dict[str, str]]:
+    """用 corpus 的 lexicon.tsv（带重音详细词库）查一条词条（大小写 / ё 不敏感）；查不到或没装返回 None。"""
+    mod = _corpus_module()
+    if mod is None:
+        return None
+    try:
+        row = mod.get_corpus().lookup_lexicon(ru)
+    except Exception:
+        return None
+    return dict(row) if row else None

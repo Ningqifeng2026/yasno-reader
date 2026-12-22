@@ -46,6 +46,7 @@ def cmd_info(args: argparse.Namespace) -> int:
         "dict_size": len(a.dictionary),
         "dict_by_pos": a.dictionary.stats(),
         "stress_forms": forms_count,
+        "stress_corpus_lexicon": a.stress.corpus_lexicon_size(),
     }
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0

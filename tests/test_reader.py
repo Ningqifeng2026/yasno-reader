@@ -167,6 +167,51 @@ def test_stress_mobile_stress_forms(analyzer):
         assert r["accented"] == expected, word
 
 
+def test_stress_corpus_lexicon_fallback():
+    _require_corpus()
+    from yasno_reader.stress import StressEngine
+
+    plain = StressEngine("lexicon", use_corpus=False)
+    eng = StressEngine("lexicon", use_corpus=True)
+    assert plain.corpus_lexicon_size() == 0
+    assert eng.corpus_lexicon_size() >= 1500
+
+    # 内置词典未覆盖、yasno-corpus 词库里有 → corpus-lexicon
+    assert plain.accent_word("яйцо")["source"] == "unknown"
+    r = eng.accent_word("яйцо")
+    assert r["source"] == "corpus-lexicon" and r["accented"] == "я" + ACUTE + "йцо"
+    # 首字母大写照样保留
+    assert eng.accent_word("Яйцо")["accented"] == "Я" + ACUTE + "йцо"
+    # 由词库原形迁移到变形词 → corpus-transfer
+    r = eng.accent_word("апельсины", lemma="апельсин")
+    assert r["source"] == "corpus-transfer" and r["accented"] == "апельси" + ACUTE + "ны"
+    r = eng.accent_word("помидорами", lemma="помидор")
+    assert r["source"] == "corpus-transfer" and r["accented"] == "помидо" + ACUTE + "рами"
+    # 重音会移出公共词干（огуре́ц → огурцы́）：不迁移、不瞎猜
+    r = eng.accent_word("огурцы", lemma="огурец")
+    assert r["source"] == "unknown" and ACUTE not in r["accented"]
+    # 内置词典仍然优先于词库
+    assert eng.accent_word("книгу", lemma="книга")["source"] == "transfer"
+    # 整句标注也能用词库
+    out = eng.accent_text("Мы подписали контракт с партнёром.")
+    assert "контра" + ACUTE + "кт" in out
+
+
+def test_analyzer_card_uses_corpus_lexicon():
+    _require_corpus()
+    a = Analyzer(backend="lexicon")
+    card = a.analyze_word("помидорами")
+    assert card["accented"] == "помидо" + ACUTE + "рами"
+    assert card["stress_source"] == "corpus-transfer"
+    assert card["lemma"] == "помидор" and card["lemma_accented"] == "помидо" + ACUTE + "р"
+    # 释义 / 例句 / 备注也从词库兜底
+    assert card["zh"] == "西红柿" and card["gloss_source"] == "corpus-lexicon"
+    assert card["examples"] and card["examples"][0]["ru"] and card["examples"][0]["zh"]
+    assert card["note"] == "阳性名词，重音在末音节。"
+    # info 里能看到词库可用条目数
+    assert a.info()["stress_corpus_lexicon"] >= 1500
+
+
 # ---------------------------------------------------------------- morph
 def test_tokenize_and_is_russian():
     toks = tokenize("Привет, мир! 123")

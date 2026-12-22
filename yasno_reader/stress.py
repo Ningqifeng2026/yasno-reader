@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """俄语重音标注。
 
-三个来源，按可信度排序：
+来源，按可信度排序：
     1. ruaccent（可选依赖，需 torch + transformers）—— 神经网络，带上下文消歧，质量最好；
     2. 内置词形表（data/stress_forms.tsv）—— 重音移动的常用词形，人工校对；
-    3. 内置词条表（data/dict_core.tsv 的 accented 列）+ 词干迁移 —— 词尾变化时重音留在词干上。
+    3. 内置词条表（data/dict_core.tsv 的 accented 列）+ 词干迁移 —— 词尾变化时重音留在词干上；
+    4. yasno-corpus 的带重音详细词库（lexicon.tsv，可选，1862 条人工校对词条）——
+       内置词典没覆盖的词（及由原形迁移到变形词）用它兜底，source="corpus-lexicon" / "corpus-transfer"。
 
 拿不准就不标：返回 source="unknown"（界面显示「重音待确认」），宁缺毋滥。
 ё 自带重音，不需要再加符号（source="yo"）。
@@ -95,13 +97,19 @@ def accent_from_plus(text: str) -> str:
 
 
 class StressEngine:
-    def __init__(self, backend: str = "auto", data_dir: Optional[str] = None):
-        """backend: auto（有 ruaccent 就用，否则 lexicon）/ ruaccent / lexicon / none"""
+    def __init__(self, backend: str = "auto", data_dir: Optional[str] = None, use_corpus: bool = True):
+        """backend: auto（有 ruaccent 就用，否则 lexicon）/ ruaccent / lexicon / none
+
+        use_corpus: 是否用 yasno-corpus 的带重音详细词库（lexicon.tsv）给内置词典兜底（默认开；
+        没装 yasno-corpus 时自动忽略）。
+        """
         self.data_dir = data_dir or DATA_DIR
         self.requested = backend
+        self.use_corpus = use_corpus
         self._forms: Optional[Dict[str, str]] = None
         self._lemmas: Optional[Dict[str, str]] = None
         self._lexicon: Optional[Dict[str, str]] = None
+        self._corpus_lex: Optional[Dict[str, str]] = None
         self._ruaccent = None
         self._ruaccent_failed = False
         self._resolved: Optional[str] = None
@@ -130,6 +138,36 @@ class StressEngine:
                 if row["accented"] and key not in self._lexicon:
                     self._lexicon[key] = row["accented"]
         self._lemmas = self._lexicon
+
+    def _load_corpus_lexicon(self) -> Dict[str, str]:
+        """yasno-corpus 的 lexicon.tsv（带重音详细词库）：{fold(ru): accented}。
+
+        惰性加载：只有内置词形表和内置词典都没命中时才去读；没装 yasno-corpus 或读取失败时为空表。
+        """
+        if self._corpus_lex is not None:
+            return self._corpus_lex
+        self._corpus_lex = {}
+        if not self.use_corpus:
+            return self._corpus_lex
+        try:
+            from .dictionary import corpus_lexicon_rows
+
+            rows = corpus_lexicon_rows() or []
+        except Exception:  # noqa: BLE001 - 词库只是增强，失败就退回内置词典
+            rows = []
+        for row in rows:
+            ru = (row.get("ru") or "").strip()
+            idx = _stress_char_index(ru, row.get("stress"))
+            if not ru or idx < 0:
+                continue
+            key = fold(ru)
+            if key not in self._corpus_lex:
+                self._corpus_lex[key] = add_accent_at(ru, idx)
+        return self._corpus_lex
+
+    def corpus_lexicon_size(self) -> int:
+        """带重音详细词库里可用词条数（没有 yasno-corpus 时为 0）。"""
+        return len(self._load_corpus_lexicon())
 
     def _get_ruaccent(self):
         if self._ruaccent is not None or self._ruaccent_failed:
@@ -214,6 +252,21 @@ class StressEngine:
                     return transferred, "transfer"
         return None
 
+    def _from_corpus_lexicon(self, word: str, lemma: Optional[str]) -> Optional[Tuple[str, str]]:
+        """yasno-corpus 词库兜底：返回 (accented, source)，source 为 corpus-lexicon / corpus-transfer。"""
+        table = self._load_corpus_lexicon()
+        if not table:
+            return None
+        for cand in filter(None, [lemma, word]):
+            hit = table.get(fold(cand))
+            if hit:
+                if fold(cand) == fold(word):
+                    return _restore_case(word, hit), "corpus-lexicon"
+                transferred = _transfer(hit, word)
+                if transferred:
+                    return transferred, "corpus-transfer"
+        return None
+
     def _ruaccent_text(self, text: str) -> Optional[str]:
         engine = self._get_ruaccent()
         if engine is None:
@@ -232,7 +285,8 @@ class StressEngine:
     def accent_word(self, word: str, lemma: Optional[str] = None) -> Dict[str, str]:
         """标注单个词。返回 {'word', 'accented', 'source'}。
 
-        source 取值：forms / lexicon / transfer / ruaccent / yo / single-vowel / unknown
+        source 取值：forms / lexicon / transfer / corpus-lexicon / corpus-transfer /
+        ruaccent / yo / single-vowel / unknown
         """
         if not word:
             return {"word": word, "accented": word, "source": "unknown"}
@@ -250,6 +304,10 @@ class StressEngine:
         lex = self._from_lexicon(word, lemma)
         if lex:
             return {"word": word, "accented": lex[0], "source": lex[1]}
+
+        clx = self._from_corpus_lexicon(word, lemma)
+        if clx:
+            return {"word": word, "accented": clx[0], "source": clx[1]}
 
         if self.requested != "none" and self.backend == "ruaccent":
             res = self._ruaccent_text(word)
@@ -280,6 +338,18 @@ class StressEngine:
             return self.accent_word(w)["accented"]
 
         return WORD_RE.sub(repl, text)
+
+
+def _stress_char_index(ru: str, stress: object) -> int:
+    """把词库的 stress 字段（1 起的字符序号，指向重读元音）校验成 0 起下标；无效返回 -1。"""
+    try:
+        pos = int(str(stress).strip())
+    except (TypeError, ValueError):
+        return -1
+    idx = pos - 1
+    if 0 <= idx < len(ru) and ru[idx].lower() in VOWELS:
+        return idx
+    return -1
 
 
 def _restore_case(surface: str, accented_lower: str) -> str:

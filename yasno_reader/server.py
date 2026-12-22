@@ -56,6 +56,7 @@ def create_app(analyzer: Optional[Analyzer] = None) -> FastAPI:
             "morph": "pymorphy3" if a.morph.available else "unavailable",
             "stress_backend": a.stress.backend_hint(),
             "dict_size": len(a.dictionary),
+            "stress_corpus_lexicon": a.stress.corpus_lexicon_size(),
             "ruaccent_error": a.stress.last_error,
             "t5_configured": bool(translate.model_name()),
         }

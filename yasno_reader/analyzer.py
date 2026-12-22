@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from .dictionary import Dictionary, corpus_name_lookup, get_dictionary
+from .dictionary import Dictionary, corpus_lexicon_lookup, corpus_name_lookup, get_dictionary
 from .morph import Morph, format_parse, is_russian_token, tokenize
 from .stress import StressEngine, strip_accents
 
@@ -148,6 +148,19 @@ class Analyzer:
                 item["note"] = name_row.get("note", "")
                 if name_row.get("alt"):
                     item["zh_alt"] = name_row["alt"]
+
+        # 词库：corpus 的 lexicon.tsv（带重音详细词库）兜底释义 + 例句 + 备注
+        if not gloss_source:
+            lex_row = corpus_lexicon_lookup(lemma_key) or corpus_lexicon_lookup(word)
+            if lex_row and lex_row.get("zh"):
+                item["zh"] = lex_row["zh"]
+                gloss_source = "corpus-lexicon"
+                if lex_row.get("example_ru"):
+                    item["examples"] = [
+                        {"ru": lex_row["example_ru"], "zh": lex_row.get("example_zh", "")}
+                    ]
+                if lex_row.get("note") and not item["note"]:
+                    item["note"] = lex_row["note"]
         item["gloss_source"] = gloss_source
 
         # 原形重音（卡片上展示原形用）
@@ -267,6 +280,7 @@ class Analyzer:
             "stress_backend": self.stress.backend if self.morph.available else self.stress.backend,
             "dict_size": len(self.dictionary),
             "stress_forms": None,  # 由 server 补充
+            "stress_corpus_lexicon": self.stress.corpus_lexicon_size(),
             "ruaccent_error": self.stress.last_error,
         }
 
