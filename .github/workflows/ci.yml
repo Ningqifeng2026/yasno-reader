@@ -1,0 +1,25 @@
+name: reader-ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests
+        run: python -m pytest tests -q
+      - name: Smoke test (CLI)
+        run: |
+          python -m yasno_reader --version
+          python -m yasno_reader analyze "Все студенты читали книги." --backend lexicon

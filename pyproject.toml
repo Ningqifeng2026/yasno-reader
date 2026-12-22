@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yasno-reader"
+version = "0.1.0"
+description = "Yasno Reader — 俄语精读阅读器：变格还原 + 重音 + 中文释义 + 生词本/Anki 导出（本地优先、离线可用）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "大连逍遥游咨询服务有限公司" }]
+keywords = ["russian", "russian-language", "language-learning", "reader", "morphology", "pymorphy", "stress", "anki", "offline", "yasno"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+  "Natural Language :: Russian",
+  "Natural Language :: Chinese (Simplified)",
+  "Topic :: Education",
+  "Topic :: Text Processing :: Linguistic",
+]
+dependencies = [
+  "pymorphy3>=2.0",
+  "pymorphy3-dicts-ru",
+  "fastapi>=0.100",
+  "uvicorn>=0.23",
+]
+
+[project.optional-dependencies]
+accent = ["ruaccent", "torch"]
+pdf = ["pypdf"]
+t5 = ["torch", "transformers", "sentencepiece"]
+corpus = ["yasno-corpus>=1.4.0"]
+dev = ["pytest>=7", "httpx>=0.24"]
+
+[project.scripts]
+yasno-reader = "yasno_reader.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/Ningqifeng2026/yasno-reader"
+Repository = "https://github.com/Ningqifeng2026/yasno-reader"
+Issues = "https://github.com/Ningqifeng2026/yasno-reader/issues"
+
+[tool.setuptools]
+packages = ["yasno_reader"]
+
+[tool.setuptools.package-data]
+yasno_reader = ["data/*.tsv", "web/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
