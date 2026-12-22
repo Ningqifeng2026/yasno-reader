@@ -233,10 +233,10 @@ set YASNO_T5_MODEL=D:\models\t5-ru-zh      # PowerShell: $env:YASNO_T5_MODEL="D:
 **扩充词典**：往 `dict_core.tsv` 加一行即可，然后 `python -m pytest tests -q` 确认没写错列。
 组合重音用 `\u0301`（在 Python 里 `"а\u0301"`，或直接输入 `а́`）。
 
-共享语料来自独立项目 [**yasno-corpus**](https://github.com/Ningqifeng2026/yasno-corpus)（v1.7.0 规模，数据 CC-BY-4.0）：
+共享语料来自独立项目 [**yasno-corpus**](https://github.com/Ningqifeng2026/yasno-corpus)（v1.8.0 规模，数据 CC-BY-4.0）：
 `names.tsv`（专名/地名/机构，1000 条）、`terms.tsv`（术语，500 条）、`loanwords.tsv`（不变格/外来词，250 条）、
 `sentences.tsv`（俄汉平行句，601 条，A1–C2）、`eval_benchmark_v1.tsv`（评测集，180 条）、
-`lexicon.tsv`（带重音的详细词库，914 条，含词性/体对应/难度/例句）。
+`lexicon.tsv`（带重音的详细词库，1862 条，含词性/体对应/难度/例句）。
 本包目前只查其中的 **`names.tsv`**（专名规范译名）；通过 `dictionary._corpus_module()` 按需导入
 （查找顺序：已安装的 `yasno_corpus` 包 → 同级目录 `..\yasno-corpus`），没有语料库时也能独立运行，只是查不到译名。
 安装：`pip install git+https://github.com/Ningqifeng2026/yasno-corpus.git`。
