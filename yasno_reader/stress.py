@@ -5,7 +5,7 @@
     1. ruaccent（可选依赖，需 torch + transformers）—— 神经网络，带上下文消歧，质量最好；
     2. 内置词形表（data/stress_forms.tsv）—— 重音移动的常用词形，人工校对；
     3. 内置词条表（data/dict_core.tsv 的 accented 列）+ 词干迁移 —— 词尾变化时重音留在词干上；
-    4. yasno-corpus 的带重音详细词库（lexicon.tsv，可选，2630 条人工校对词条）——
+    4. yasno-corpus 的带重音详细词库（lexicon.tsv，可选，3555 条人工校对词条）——
        内置词典没覆盖的词（及由原形迁移到变形词）用它兜底，source="corpus-lexicon" / "corpus-transfer"。
 
 拿不准就不标：返回 source="unknown"（界面显示「重音待确认」），宁缺毋滥。
