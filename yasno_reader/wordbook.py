@@ -264,6 +264,6 @@ def build_drill(cards: Iterable[Dict[str, object]], count: Optional[int] = None,
     )
     if not qs:
         raise DrillUnavailable(
-            "生词本里的词在 yasno-corpus 词库里没有匹配到题目（需要装 yasno-corpus，且词的原形要在 3555 条的详细词库里）"
+            "生词本里的词在 yasno-corpus 词库里没有匹配到题目（需要装 yasno-corpus，且词的原形要在 4000 条的详细词库里）"
         )
     return render(qs, fmt, title=title)
