@@ -2,6 +2,22 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] — 2026-12-23
+
+生词本专项跟进 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) v0.5.0：默认题型动态取已装 yasno-drill 的 `LEX_KINDS`（含动词变位 / 过去时）。
+
+### Added
+
+- `wordbook.drill_kinds()`：返回默认专项题型——已装 yasno-drill 有 `LEX_KINDS` 就取它（0.5.0 起八种：加 `conj`、`past`），
+  旧版没有 / 导入失败时回退 `DRILL_KINDS` 六种（不把新版题型名传给旧版 `build_lexicon_questions`）。
+- `build_drill(..., kinds=None)` 与 `wordbook drill --kinds` 默认改走 `drill_kinds()`；显式 `--kinds` 仍按传入值。
+- 测试 59 → 60：`test_wordbook_drill_default_kinds_include_verbs`（默认题型 = `LEX_KINDS`、给「делать」能出 `conj` / `past`）。
+- CLI `wordbook drill --kinds` 帮助文本补 `conj / past` 说明；`README.md` 同步八种题型。
+
+### Changed
+
+- `pyproject.toml` / `__init__.__version__` → 0.4.0；依赖仍为 `yasno-drill>=0.4.0`（extra `drill` 不变，新题型是可选增强）。
+
 ## [0.3.0] — 2026-12-22
 
 生词本持久化 + 生词本专项练习（联动 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) v0.4.0 `--words`）。

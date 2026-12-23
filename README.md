@@ -83,7 +83,7 @@ yasno-reader serve --port 9000 --host 0.0.0.0
    - 分隔符选 **Tab**，勾选「允许 HTML」
    - 字段映射：第 1 列 → 正面，第 2 列 → 背面
    - 牌组名：`Yasno Reader`（TSV 文件头已写好 `#deck:Yasno Reader`）
-6. 点「**生词本专项练习 (.html)**」下载 `yasno_reader_drill.html`——用生词本里的词，通过 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) 生成重音 / 体对应 / 例句挖空 / 变格 / 比较级 / 短尾的离线练习页（需要 `pip install "yasno-reader[drill]"`，没装时按钮会提示）；
+6. 点「**生词本专项练习 (.html)**」下载 `yasno_reader_drill.html`——用生词本里的词，通过 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) 生成重音 / 体对应 / 例句挖空 / 变格 / 比较级 / 短尾 / 动词变位（现在时 / 将来时）/ 动词过去时的离线练习页（需要 `pip install "yasno-reader[drill]"`，没装时按钮会提示）；
 7. 「🔊」按钮用浏览器自带的 `speechSynthesis`（ru-RU）朗读词形（自动去掉重音符号）。
 
 ### 2. 命令行
@@ -222,7 +222,8 @@ pymorphy 只看单词，有几个高频坑用简单规则修掉了（`Analyzer._
 - 去重键：优先 `lemma`，其次 `word`，再次 `accented`；去掉组合重音（U+0301 / U+0300 / U+0341）、`ё→е`、忽略大小写，**保留 `й`**（不会把 `май` 和 `маи` 混在一起）；
 - 网页端：启动时 `GET /api/wordbook` 与浏览器 `localStorage` 合并（按小写键），每次加词 `POST /api/wordbook` 回写服务端；
 - 生词本专项练习：`wordbook.drill()` / `POST /api/export/drill` / `wordbook drill` 都会调用
-  `yasno_drill.build_lexicon_questions(..., words=原形词表)`，默认六种题型（`stress,aspect,cloze,decl,comp,short`），
+  `yasno_drill.build_lexicon_questions(..., words=原形词表)`，默认题型取已装 yasno-drill 的 `LEX_KINDS` 全出
+  （0.5.0 起八种：`stress,aspect,cloze,decl,comp,short,conj,past`；老版 yasno-drill 回退六种 `DRILL_KINDS`），
   题数默认 `min(40, max(10, 2×生词数))`。依赖 [yasno-drill](https://github.com/Ningqifeng2026/yasno-drill) ≥ 0.4.0 和 yasno-corpus 词库，
   装 `pip install "yasno-reader[drill]"`；没装时 `drill_available()` 为 false，接口返回 503、CLI 返回 3。
 
@@ -294,12 +295,12 @@ yasno-reader/
 │   ├── analyzer.py        # 释义卡组装 + 轻量上下文消歧
 │   ├── reader.py          # 文档解析：TXT/MD/HTML/EPUB/PDF + 分句
 │   ├── anki.py            # Anki TSV 导出
-│   ├── wordbook.py        # 生词本持久化 + 词表/Anki 导出 + yasno-drill 专项练习（0.3.0）
+│   ├── wordbook.py        # 生词本持久化 + 词表/Anki 导出 + yasno-drill 专项练习（0.3.0；0.4.0 默认题型跟随已装 yasno-drill 八种）
 │   ├── translate.py       # 可选 T5 整句翻译（默认关闭）
 │   ├── server.py          # FastAPI 应用与接口
 │   ├── web/index.html     # 单文件前端（无外部依赖）
 │   └── data/              # dict_core.tsv / stress_forms.tsv / stress_lemmas.tsv
-├── tests/test_reader.py   # 59 项测试
+├── tests/test_reader.py   # 60 项测试
 ├── pyproject.toml
 ├── README.md / CHANGELOG.md / LICENSE
 └── .github/workflows/ci.yml
@@ -310,7 +311,7 @@ yasno-reader/
 ## 测试
 
 ```bash
-python -m pytest tests -q      # 59 个测试，几秒
+python -m pytest tests -q      # 60 个测试，几秒
 ```
 
 测试全部用 `backend="lexicon"`（不加载 ruaccent 模型），覆盖：重音转换与来源优先级、

@@ -628,6 +628,7 @@ from yasno_reader.wordbook import (  # noqa: E402
     build_drill,
     card_key,
     dedupe_cards,
+    drill_kinds,
     words_of,
     words_text,
 )
@@ -713,6 +714,20 @@ def test_wordbook_cli_drill(tmp_path, capsys, monkeypatch):
     qs = _json.loads(out_json.read_text(encoding="utf-8"))
     assert qs and all(q["lemma"] in ("красивый", "молоко") for q in qs)
     assert {q["kind"] for q in qs} <= {"decl", "comp", "short"}
+
+
+def test_wordbook_drill_default_kinds_include_verbs():
+    pytest.importorskip("yasno_drill")
+    from yasno_drill.lexicon import LEX_KINDS
+
+    assert drill_kinds() == tuple(LEX_KINDS)
+    assert {"conj", "past"} <= set(drill_kinds())  # yasno-drill ≥ 0.5.0：默认带动词变位 / 过去时
+    out = build_drill([{"word": "делать", "lemma": "делать", "zh": "做"}], count=12, seed=1, fmt="json")
+    import json as _json
+
+    qs = _json.loads(out)
+    assert qs and {q["kind"] for q in qs} & {"conj", "past"}
+    assert all(q["lemma"] == "делать" for q in qs)
 
 
 def test_wordbook_build_drill_unavailable(monkeypatch):

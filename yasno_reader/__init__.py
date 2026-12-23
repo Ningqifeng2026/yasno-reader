@@ -19,9 +19,9 @@ from .dictionary import Dictionary, get_dictionary
 from .morph import Morph
 from .reader import Document, load_document, load_document_bytes, split_sentences
 from .stress import StressEngine
-from .wordbook import Wordbook, build_drill, drill_available, words_of
+from .wordbook import Wordbook, build_drill, drill_available, drill_kinds, words_of
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = [
     "Analyzer",
     "Dictionary",
@@ -32,6 +32,7 @@ __all__ = [
     "analyze_text",
     "build_drill",
     "drill_available",
+    "drill_kinds",
     "get_dictionary",
     "load_document",
     "load_document_bytes",

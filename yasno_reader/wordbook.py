@@ -25,12 +25,27 @@ import json
 import os
 import unicodedata
 from datetime import datetime, timezone
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 DRILL_KINDS = ("stress", "aspect", "cloze", "decl", "comp", "short")
 DEFAULT_DRILL_TITLE = "Yasno Drill · 生词本专项"
 DEFAULT_DRILL_COUNT = 20
 MAX_CARDS = 5000
+
+
+def drill_kinds() -> Tuple[str, ...]:
+    """默认专项题型：已装 yasno-drill 的 ``LEX_KINDS``（0.5.0 起八种，多了动词变位 / 过去时）。
+
+    装的是旧版 yasno-drill（没有 ``LEX_KINDS`` 或不含新题型）就回退到 0.3.0 的六种
+    ``DRILL_KINDS``，免得把新版题型名传给旧版 ``build_lexicon_questions`` 触发 ValueError。
+    """
+    try:
+        from yasno_drill.lexicon import LEX_KINDS
+
+        kinds = tuple(str(k).strip() for k in LEX_KINDS if str(k).strip())
+    except Exception:  # noqa: BLE001
+        return DRILL_KINDS
+    return kinds or DRILL_KINDS
 
 
 class DrillUnavailable(RuntimeError):
@@ -223,7 +238,7 @@ def drill_available() -> bool:
 def build_drill(cards: Iterable[Dict[str, object]], count: Optional[int] = None,
                 kinds: Optional[Sequence[str]] = None, seed: Optional[int] = None,
                 fmt: str = "html", title: str = DEFAULT_DRILL_TITLE) -> str:
-    """给生词本出词库专项练习（重音 / 体对应 / 挖空 / 变格 / 比较级 / 短尾，默认六种都出）。
+    """给生词本出词库专项练习（重音 / 体对应 / 挖空 / 变格 / 比较级 / 短尾 / 动词变位 / 过去时，默认全出）。
 
     需要装 ``yasno-drill`` 与 ``yasno-corpus``；生词本里的词必须能在词库里找到。
     不可用时抛 :class:`DrillUnavailable`。
@@ -244,7 +259,7 @@ def build_drill(cards: Iterable[Dict[str, object]], count: Optional[int] = None,
     qs = build_lexicon_questions(
         count=int(count),
         seed=seed,
-        kinds=tuple(kinds) if kinds else DRILL_KINDS,
+        kinds=tuple(kinds) if kinds else drill_kinds(),
         words=ws,
     )
     if not qs:

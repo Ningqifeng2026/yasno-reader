@@ -326,7 +326,8 @@ def build_parser() -> argparse.ArgumentParser:
     w = wb.add_parser("drill", help="用生词本出 yasno-drill 词库专项练习（需要装 yasno-drill + yasno-corpus）")
     w.add_argument("-o", "--out", default=None, help="输出文件（默认 wordbook_drill.html / .tsv / .json）")
     w.add_argument("--count", type=int, default=None, help="题数（默认 min(40, max(10, 2×生词数))）")
-    w.add_argument("--kinds", default=None, help="题型：stress,aspect,cloze,decl,comp,short（默认六种都出）")
+    w.add_argument("--kinds", default=None,
+                   help="题型：stress,aspect,cloze,decl,comp,short,conj,past（默认按已装 yasno-drill 的 LEX_KINDS 全出，八种；老版 yasno-drill 只有前六种）")
     w.add_argument("--seed", type=int, default=None)
     w.add_argument("--format", default="html", choices=["html", "tsv", "json"])
     w.add_argument("--title", default=None)
